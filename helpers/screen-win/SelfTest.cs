@@ -67,6 +67,29 @@ namespace Tutornote.Screen
             byte[] jb = Convert.FromBase64String(jpeg);
             Check("a crop is a JPEG", jb.Length > 100 && jb[0] == 0xFF && jb[1] == 0xD8 && jb[2] == 0xFF);
 
+            // A circled picture is cut from its window's own picture
+            var cutFrom = new Picture(8, 4);
+            for (int i = 0; i < cutFrom.Bgra.Length; i += 4) { byte v = (byte)((i / 4) % 8 < 4 ? 40 : 200); cutFrom.Bgra[i] = v; cutFrom.Bgra[i + 1] = v; cutFrom.Bgra[i + 2] = v; cutFrom.Bgra[i + 3] = 255; }
+            Picture cutSmall = Capture.Scaled(cutFrom, 4, 2);
+            Check("a picture scaled down keeps its sides apart", cutSmall != null && cutSmall.W == 4 && cutSmall.H == 2 && cutSmall.Bgra[0] == 40 && cutSmall.Bgra[4] == 40 && cutSmall.Bgra[8] == 200 && cutSmall.Bgra[12] == 200);
+            Picture cutMean = Capture.Scaled(cutFrom, 1, 1);
+            Check("each pixel is the mean of the block it covers", cutMean != null && cutMean.Bgra[0] == 120 && cutMean.Bgra[3] == 255);
+            Check("a picture at its own size is left as it is", Capture.Scaled(cutFrom, 8, 4) == cutFrom);
+            Check("an empty size gives no picture", Capture.Scaled(cutFrom, 0, 4) == null);
+            var cutRing = new RECT { Left = 900, Top = 500, Right = 1300, Bottom = 800 };
+            var cutWindow = new RECT { Left = 100, Top = 100, Right = 1100, Bottom = 700 };
+            RECT cutInside = Windows.Shared(cutRing, cutWindow);
+            Check("a ring over a window's edge is cut to the window", cutInside.Left == 900 && cutInside.Top == 500 && cutInside.Right == 1100 && cutInside.Bottom == 700);
+            Check("a ring off the window shares nothing with it", Windows.Shared(new RECT { Left = 1200, Top = 100, Right = 1400, Bottom = 300 }, cutWindow).Width == 0);
+            Check("windows that only touch share nothing", Windows.Shared(new RECT { Left = 1100, Top = 100, Right = 1400, Bottom = 300 }, cutWindow).Width == 0);
+
+            // A password box with the keys (secure input)
+            Check("an edit box that hides its letters is a password box", Windows.PasswordEdit("Edit", 0x50010020));
+            Check("so is a WinForms one", Windows.PasswordEdit("WindowsForms10.EDIT.app.0.141b42a_r8_ad1", 0x560100A0));
+            Check("an ordinary edit box is not", !Windows.PasswordEdit("Edit", 0x50010080));
+            Check("nor a button with the same bit in its style", !Windows.PasswordEdit("Button", 0x50010020));
+            Check("more password managers are private", Apps.IsPrivateExe("protonpass.exe") && Apps.IsPrivateExe("keeperpasswordmanager.exe") && Apps.IsPrivateExe("credentialuibroker.exe"));
+
             // Apps, said as the shared rules know them
             Check("chrome.exe is Chrome", Apps.BundleFor("chrome.exe") == "com.google.Chrome");
             Check("msedge.exe is Edge", Apps.BundleFor("msedge.exe") == "com.microsoft.edgemac");

@@ -108,7 +108,9 @@ import { getMainWindow } from "./windows";
 
   Never read: Tutornote's own windows (the helper reports them as "own", with the ids of the ones it
   cannot tell by their app: stopIds), the apps in companionPlace.ts PRIVATE_APPS, and any window
-  while a password field has the keys (secure input). Everything read stays on this Mac until the
+  while a password field has the keys (secure input; on Windows the helper says so while its secure
+  desktop has the screen or one of Windows' own password boxes has the keys: a password field
+  inside a web page cannot be told there). Everything read stays on this Mac until the
   student picks a choice on the card.
 
   The tab bar's button turns the tutor on and off ("companion-blob"); its look follows the
@@ -1833,9 +1835,10 @@ async function circleRead(value: unknown): Promise<ScreenRead | null> {
   }
 }
 
-/** A picture of a circled rectangle (the page's points) on `window`, for the page's cropScreen: the
- *  screen as it shows there, Tutornote's own windows never in it. Null when the tutor is off or
- *  held, the window is private, or it cannot be taken. Only inside the page's own window. */
+/** A picture of a circled rectangle (the page's points) on `window`, for the page's cropScreen: that
+ *  window alone, so nothing lying over the ring (another app's pop-up, a message) and none of
+ *  Tutornote's own windows is ever in it. Null when the tutor is off or held, the window is
+ *  private, or it cannot be taken. Only inside the page's own window. */
 async function circleCrop(value: unknown): Promise<{ data: string; type: "image/jpeg"; w: number; h: number } | null> {
   const p = (value ?? {}) as Record<string, unknown>;
   const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -1855,7 +1858,7 @@ async function circleCrop(value: unknown): Promise<{ data: string; type: "image/
     return null;
   }
   try {
-    const crop = await cropScreen({ x: at.x, y: at.y, w, h });
+    const crop = await cropScreen({ window: p.window, x: at.x, y: at.y, w, h });
     console.log(`[companion] circle: picture ${crop.w}x${crop.h}, ${Math.round((crop.data.length * 3) / 4 / 1024)} KB`);
     return on && !held ? crop : null;
   } catch (e) {

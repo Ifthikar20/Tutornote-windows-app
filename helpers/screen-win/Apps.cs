@@ -66,6 +66,8 @@ namespace Tutornote.Screen
             "nordpass.exe", "roboform.exe", "enpass.exe", "systemsettings.exe", "credentialuibroker.exe",
             "consent.exe", "lockapp.exe", "logonui.exe", "sechealthui.exe", "securityhealthsystray.exe",
             "mstsc.exe", "msrdc.exe", "vmconnect.exe", "vmware.exe", "virtualboxvm.exe",
+            "protonpass.exe", "keeperpasswordmanager.exe", "keeweb.exe", "pwsafe.exe", "stickypassword.exe",
+            "authy desktop.exe", "winauth.exe", "microsoft.aad.brokerplugin.exe",
         };
 
         static readonly Dictionary<uint, AppInfo> Known = new Dictionary<uint, AppInfo>();
@@ -354,6 +356,34 @@ namespace Tutornote.Screen
                 return !string.Equals(sb.ToString(), "Default", StringComparison.OrdinalIgnoreCase);
             }
             finally { Win32.CloseDesktop(desk); }
+        }
+
+        /** A Windows password box: an edit control (Edit, a rich edit, a WinForms or Delphi one) with
+         *  the style that hides what is typed. `cls` its window class, `style` its window style. */
+        public static bool PasswordEdit(string cls, long style)
+        {
+            return (style & Win32.ES_PASSWORD) != 0 && cls != null && cls.IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /** Whether a password box has the keys in the front app now (the Mac's secure input): nothing
+         *  is read meanwhile. Only Windows' own kind of box can be told this way; a password field
+         *  inside a web page cannot. Asks the box nothing: its class and style alone. */
+        public static bool PasswordFocused()
+        {
+            try
+            {
+                var info = new GUITHREADINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(GUITHREADINFO)) };
+                if (!Win32.GetGUIThreadInfo(0, ref info) || info.hwndFocus == IntPtr.Zero) return false;
+                return PasswordEdit(Win32.ClassOf(info.hwndFocus), Win32.GetWindowLongPtr(info.hwndFocus, Win32.GWL_STYLE).ToInt64());
+            }
+            catch (Exception) { return false; }
+        }
+
+        /** The part two rectangles share (an empty one, all zeros, when they share none). */
+        public static RECT Shared(RECT a, RECT b)
+        {
+            var r = new RECT { Left = Math.Max(a.Left, b.Left), Top = Math.Max(a.Top, b.Top), Right = Math.Min(a.Right, b.Right), Bottom = Math.Min(a.Bottom, b.Bottom) };
+            return r.Width > 0 && r.Height > 0 ? r : new RECT();
         }
     }
 }

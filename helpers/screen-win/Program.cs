@@ -204,11 +204,15 @@ namespace Tutornote.Screen
         const long CROP_QUALITY = 82;
 
         /**
-         * A picture of part of the screen for a circled picture (circle to explain): {x, y, w, h} in
-         * physical pixels, answered {id, ev: "crop", data (JPEG, base64), w, h, type}. From the screen
-         * as it shows, so Tutornote's own windows (the ring's ink, the tutor) are never in it
-         * (setContentProtection), scaled so its longer side is CROP_MAX at the most. Nothing while
-         * Windows' own secure desktop has the screen, nor for a rectangle of under 8 pixels a side.
+         * A circled picture (circle to explain): {window, x, y, w, h} in physical pixels, answered
+         * {id, ev: "crop", data (JPEG, base64), w, h, type}. It is cut from the window's own picture, as
+         * a read takes it (Capture.Window), so a window lying over the ring (a password manager's
+         * pop-up, a message) is never in it, nor Tutornote's own (the ring's ink, the tutor). Only the
+         * part of the rectangle inside the window, scaled so its longer side is CROP_MAX at the most.
+         * Nothing of a private window ("private"), nor while Windows' own secure desktop has the screen,
+         * nor for under 8 pixels a side. A window that gives no picture of its own is pictured from the
+         * screen as it shows, and refused ("private") when a private window lies over the rectangle.
+         * With no `window` (an app older than this) it is the screen as it shows.
          */
         static void Crop(Dictionary<string, object> cmd, long id)
         {
@@ -218,9 +222,28 @@ namespace Tutornote.Screen
                 int w = (int)Math.Round(J.Num(cmd, "w", 0)), h = (int)Math.Round(J.Num(cmd, "h", 0));
                 if (w < 8 || h < 8 || w > 16384 || h > 16384) { Out.Error(id, "bad_rect"); return; }
                 if (Windows.SecureDesktop()) { Out.Error(id, "secure"); return; }
+                var rect = new RECT { Left = x, Top = y, Right = x + w, Bottom = y + h };
+                Picture cut = null;
+                if (J.Has(cmd, "window"))
+                {
+                    IntPtr win = new IntPtr((long)J.Num(cmd, "window", 0));
+                    if (!Win32.IsWindow(win) || !Windows.OnScreen(win)) { Out.Error(id, "window_gone"); return; }
+                    if (Watcher.PointReadPrivate(win)) { Out.Error(id, "private"); return; }
+                    RECT frame = Win32.FrameOf(win);
+                    rect = Windows.Shared(rect, frame);
+                    w = rect.Width; h = rect.Height;
+                    if (w < 8 || h < 8) { Out.Error(id, "bad_rect"); return; }
+                    bool fromScreen;
+                    Picture whole = Capture.Window(win, frame, out fromScreen);
+                    if (whole == null) { Out.Error(id, "capture_failed"); return; }
+                    if (fromScreen && Watcher.PrivateInFront(win, rect)) { Out.Error(id, "private"); return; }
+                    cut = Capture.Crop(whole, rect.Left - frame.Left, rect.Top - frame.Top, w, h);
+                    if (cut == null) { Out.Error(id, "capture_failed"); return; }
+                    w = cut.W; h = cut.H;
+                }
                 double k = Math.Min(1.0, CROP_MAX / (double)Math.Max(w, h));
                 int dw = Math.Max(1, (int)Math.Round(w * k)), dh = Math.Max(1, (int)Math.Round(h * k));
-                Picture pic = Capture.Screen(new RECT { Left = x, Top = y, Right = x + w, Bottom = y + h }, dw, dh);
+                Picture pic = cut != null ? Capture.Scaled(cut, dw, dh) : Capture.Screen(rect, dw, dh);
                 if (pic == null) { Out.Error(id, "capture_failed"); return; }
                 Out.Send(new Dictionary<string, object>
                 {

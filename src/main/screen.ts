@@ -976,14 +976,16 @@ export async function turnWindow(turn: ScreenTurn, signal?: AbortSignal): Promis
 }
 
 /**
- * Windows: a picture of part of the screen (screen points), as it shows with Tutornote's own windows
- * left out (setContentProtection): circle to explain's picture. Its longer side is 1024 pixels at
- * the most. Fails with the helper's code (secure, bad_rect, capture_failed).
+ * Windows: a picture of part of `window` (a rectangle in screen points), for circle to explain. The
+ * helper pictures that window alone, as a read does, so a window lying over the ring (a password
+ * manager's pop-up, a message) is never in it, nor are Tutornote's own. Its longer side is 1024
+ * pixels at the most. Fails with the helper's code (secure, private, window_gone, bad_rect,
+ * capture_failed).
  */
-export async function cropScreen(r: { x: number; y: number; w: number; h: number }): Promise<ScreenCrop> {
+export async function cropScreen(r: { window: number; x: number; y: number; w: number; h: number }): Promise<ScreenCrop> {
   const a = pixelsOut({ x: r.x, y: r.y });
   const b = pixelsOut({ x: r.x + r.w, y: r.y + r.h });
-  const answer = await request({ cmd: "crop", x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y }, "crop", READ_TIMEOUT_MS);
+  const answer = await request({ cmd: "crop", window: r.window, x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y }, "crop", READ_TIMEOUT_MS);
   if (typeof answer.data !== "string" || !finiteNumber(answer.w) || !finiteNumber(answer.h)) throw new ScreenReadError("capture_failed");
   return { data: answer.data, type: "image/jpeg", w: answer.w, h: answer.h };
 }

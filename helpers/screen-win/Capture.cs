@@ -151,6 +151,32 @@ namespace Tutornote.Screen
             return c;
         }
 
+        /** A picture scaled down to dw x dh, each pixel the mean of the block of the picture it covers
+         *  (a circled picture cut from a window's own picture: Program.Crop). Null for an empty size. */
+        public static Picture Scaled(Picture p, int dw, int dh)
+        {
+            if (p == null || dw <= 0 || dh <= 0 || p.W <= 0 || p.H <= 0) return null;
+            if (dw == p.W && dh == p.H) return p;
+            var q = new Picture(dw, dh);
+            for (int y = 0; y < dh; y++)
+            {
+                int y0 = (int)((long)y * p.H / dh), y1 = Math.Min(p.H, Math.Max(y0 + 1, (int)((long)(y + 1) * p.H / dh)));
+                for (int x = 0; x < dw; x++)
+                {
+                    int x0 = (int)((long)x * p.W / dw), x1 = Math.Min(p.W, Math.Max(x0 + 1, (int)((long)(x + 1) * p.W / dw)));
+                    long b = 0, g = 0, r = 0, a = 0;
+                    for (int sy = y0; sy < y1; sy++)
+                        for (int sx = x0, i = (sy * p.W + x0) * 4; sx < x1; sx++, i += 4)
+                        {
+                            b += p.Bgra[i]; g += p.Bgra[i + 1]; r += p.Bgra[i + 2]; a += p.Bgra[i + 3];
+                        }
+                    int n = (y1 - y0) * (x1 - x0), o = (y * dw + x) * 4;
+                    q.Bgra[o] = (byte)(b / n); q.Bgra[o + 1] = (byte)(g / n); q.Bgra[o + 2] = (byte)(r / n); q.Bgra[o + 3] = (byte)(a / n);
+                }
+            }
+            return q;
+        }
+
         /** A picture scaled down by a whole-number step (a box filter), for a glance at a large window. */
         public static Picture Half(Picture p)
         {

@@ -75,7 +75,7 @@ namespace Tutornote.Screen
         /** When the last key said ("keyed") went down, or -1: none yet. */
         static long lastKeyTaken = -1;
 
-        // Secure: Windows' own desktop (UAC, the lock screen) has the screen
+        // Secure: Windows' own desktop (UAC, the lock screen) has the screen, or a password box has the keys
         static bool secure;
         static long secureAt;
 
@@ -339,10 +339,28 @@ namespace Tutornote.Screen
 
         /** Whether a window read by a point (Reader.Read with no window: one never hovered) is never
          *  to be read: a private app's (the helper's own list, and the app's), a private browsing
-         *  window, or any window while the secure desktop has the keys. */
+         *  window, or any window while the secure desktop or a password box has the keys. */
         public static bool PointReadPrivate(IntPtr h)
         {
-            return ReadRefused(Apps.OfWindow(h), Win32.TextOf(h), Windows.SecureDesktop());
+            return ReadRefused(Apps.OfWindow(h), Win32.TextOf(h), Windows.SecureDesktop() || Windows.PasswordFocused());
+        }
+
+        /**
+         * Whether a window never to be pictured (PointReadPrivate's rule) lies in front of `h` over any
+         * of `r` (physical pixels). Asked only when a circled picture had to come from the screen as it
+         * shows (a window that gives no picture of its own): the picture is refused then. Tutornote's
+         * own windows are never in a screen picture, so they do not count.
+         */
+        public static bool PrivateInFront(IntPtr h, RECT r)
+        {
+            for (IntPtr w = Win32.GetTopWindow(IntPtr.Zero); w != IntPtr.Zero && w != h; w = Win32.GetWindow(w, Win32.GW_HWNDNEXT))
+            {
+                if (!Win32.IsWindowVisible(w) || Win32.IsIconic(w) || Win32.Cloaked(w)) continue;
+                if (Win32.PidOf(w) == Program.ParentPid) continue;
+                if (Windows.Shared(Win32.FrameOf(w), r).Width == 0) continue;
+                if (ReadRefused(Apps.OfWindow(w), Win32.TextOf(w), false)) return true;
+            }
+            return false;
         }
 
         /** The rule of PointReadPrivate, for a window of `app` titled `raw` (its own title bar's words),
@@ -380,7 +398,7 @@ namespace Tutornote.Screen
                     if (pending[i].Due <= now) { if (due == null) due = new List<Pending>(); due.Add(pending[i]); pending.RemoveAt(i); }
             }
             // (the screen's pictures and the window walks out of the lock: the mouse's thread takes it)
-            if (now - secureAt >= 500) { secureAt = now; secure = Windows.SecureDesktop(); }
+            if (now - secureAt >= 500) { secureAt = now; secure = Windows.SecureDesktop() || Windows.PasswordFocused(); }
             // (where the cursor came to rest, if the last move's was not said; and a cursor moved by
             // touch or a pen, which Raw Input's mouse does not hear)
             if (cursorOn) { POINT c; if (Win32.GetCursorPos(out c)) SendCursor(c, true); }
